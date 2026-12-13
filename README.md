@@ -97,6 +97,24 @@ copy .env.example .env        # 填入 DEEPSEEK_API_KEY、DB_URL、REDIS_*
 4. 未做鉴权与限流；AI 接口目前对外开放，接入用户体系后应加额度控制。
 5. 数据库连接串已改为只读 `DB_URL` 环境变量，代码内不再有默认密码；`.env` 已在 `.gitignore` 中。
 
+## 常见问题
+
+**① 启动后接口返回 503，日志里是 `Access denied for user`**
+`.env` 里的 `DB_URL` 还是示例值。改成自己的 MySQL 账号密码后重启。
+
+**② chroma 报 `PermissionError: [WinError 5]` 或 `unable to open database file`**
+进程对 `%USERPROFILE%\.cache\chroma` 没有写权限（常见于受限环境、只读用户目录、把 HOME 指到别处）。
+解决办法：启动前把 `USERPROFILE`、`TEMP`、`TMP` 指到可写目录，例如
+
+```bat
+set "USERPROFILE=D:\work\ai-home"
+set "TEMP=%USERPROFILE%\tmp"
+set "TMP=%TEMP%"
+```
+
+**③ 双击 `start.bat` 一闪而过**
+在 cmd 里执行 `start.bat` 看报错；常见原因是 MySQL/Redis 没启动，或 `.env` 缺失。
+
 ## 目录
 
 ```
