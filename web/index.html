@@ -1,0 +1,287 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI 新闻助手 · 演示</title>
+<style>
+  :root {
+    --bg: #0e1117; --panel: #161b22; --border: #262d38; --text: #e6edf3;
+    --muted: #8b949e; --accent: #3b82f6; --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  .tag { font-size: 12px; color: var(--muted); }
+  nav { display: flex; gap: 8px; padding: 12px 20px 0; }
+  nav button { background: var(--panel); color: var(--muted); border: 1px solid var(--border); padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  nav button.active { color: #fff; border-color: var(--accent); background: #172033; }
+  main { padding: 16px 20px 60px; max-width: 1040px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  label { font-size: 12px; color: var(--muted); }
+  input, select, textarea { background: #0d1117; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  textarea { width: 100%; min-height: 84px; resize: vertical; }
+  button.primary { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; font: inherit; }
+  button.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .news-item { padding: 10px 0; border-bottom: 1px dashed var(--border); }
+  .news-item:last-child { border-bottom: 0; }
+  .news-title { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+  .summary { margin-top: 8px; padding: 10px 12px; background: #0d1117; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+  .summary ul { margin: 6px 0 0; padding-left: 18px; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #1f2937; color: #9ca3af; }
+  .badge.p0, .badge.p1 { background: #3f1d1d; color: #fca5a5; }
+  .badge.hit { background: #14321f; color: #86efac; }
+  .cites { display: grid; gap: 8px; margin-top: 12px; }
+  .cite { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; background: #0d1117; }
+  .cite b { color: #93c5fd; }
+  .answer { white-space: pre-wrap; line-height: 1.7; }
+  .err { color: #fca5a5; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI 新闻助手</h1>
+  <span class="tag">新闻速读 · 文档问答 · 工单 Agent</span>
+  <span style="flex:1"></span>
+  <span class="dot" id="healthDot"></span><span class="tag" id="healthText">检查中…</span>
+</header>
+
+<nav>
+  <button data-tab="news" class="active">新闻速读</button>
+  <button data-tab="qa">文档问答</button>
+  <button data-tab="ticket">工单 Agent</button>
+</nav>
+
+<main>
+  <!-- 新闻速读 -->
+  <section id="tab-news">
+    <div class="panel">
+      <div class="row">
+        <label>分类</label>
+        <select id="category"></select>
+        <button class="ghost" id="reloadNews">刷新列表</button>
+        <span class="meta" id="newsMeta"></span>
+      </div>
+    </div>
+    <div class="panel" id="newsList"><span class="meta">加载中…</span></div>
+  </section>
+
+  <!-- 文档问答 -->
+  <section id="tab-qa" class="hidden">
+    <div class="panel">
+      <div class="row" style="margin-bottom:10px">
+        <input id="question" style="flex:1;min-width:260px" placeholder="例如：5000 元以上的报销找谁审批？" />
+        <select id="domain">
+          <option value="news">新闻库</option>
+          <option value="docs">制度文档</option>
+          <option value="auto">全部</option>
+        </select>
+        <button class="primary" id="askBtn">提问</button>
+        <button class="ghost" id="streamBtn">流式回答</button>
+      </div>
+      <div class="meta">答案必须基于检索资料并带 [n] 引用；资料不足会明确拒答。</div>
+    </div>
+    <div class="panel hidden" id="qaResult">
+      <div class="answer" id="qaAnswer"></div>
+      <div class="meta" id="qaMeta"></div>
+      <div class="cites" id="qaCites"></div>
+    </div>
+  </section>
+
+  <!-- 工单 -->
+  <section id="tab-ticket" class="hidden">
+    <div class="panel">
+      <label>工单原文</label>
+      <textarea id="ticketText">我买的会员课程激活后一直打不开，申请退款，客服三天没回复了。</textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="ticketBtn">生成处理草稿</button>
+        <span class="meta" id="ticketMeta"></span>
+      </div>
+    </div>
+    <div class="panel hidden" id="ticketResult">
+      <div class="row">
+        <span class="badge" id="tCategory"></span>
+        <span class="badge" id="tPriority"></span>
+        <span class="meta" id="tStatus"></span>
+      </div>
+      <div class="summary" style="margin-top:10px">
+        <div class="meta">AI 草稿（等待人工确认）</div>
+        <div class="answer" id="tDraft"></div>
+      </div>
+      <div class="cites" id="tCites"></div>
+      <div class="row" style="margin-top:12px">
+        <input id="feedback" style="flex:1;min-width:220px" placeholder="退回意见（可选）" />
+        <button class="primary" id="approveBtn">通过</button>
+        <button class="ghost" id="reviseBtn">退回重写</button>
+        <button class="ghost" id="rejectBtn">驳回转人工</button>
+      </div>
+      <div class="summary hidden" id="finalBox">
+        <div class="meta">最终回复</div>
+        <div class="answer" id="finalText"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+// 直接双击打开（file://）时，把请求指向本机后端
+const API_BASE = location.protocol === "file:" ? "http://127.0.0.1:8090" : "";
+
+const api = async (path, options = {}) => {
+  const res = await fetch(API_BASE + path, { headers: { "Content-Type": "application/json" }, ...options });
+  const body = await res.json();
+  if (!body || body.code !== 200) throw new Error(body?.message || body?.detail || `HTTP ${res.status}`);
+  return body.data;
+};
+const ms = (v) => (v === undefined || v === null ? "-" : `${Math.round(v)}ms`);
+let currentTicket = null;
+
+// 健康检查
+(async () => {
+  try {
+    const r = await fetch(API_BASE + "/healthz");
+    const b = await r.json();
+    $("#healthDot").className = "dot " + (b.ok ? "ok" : "bad");
+    $("#healthText").textContent = b.ok
+      ? `mysql ${b.services.mysql.ms}ms · redis ${b.services.redis.ms}ms · chroma ${b.services.chroma.chunks} chunks`
+      : "依赖异常";
+  } catch { $("#healthDot").className = "dot bad"; $("#healthText").textContent = "后端未启动"; }
+})();
+
+// tab 切换
+document.querySelectorAll("nav button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b === btn));
+    ["news", "qa", "ticket"].forEach((name) => $("#tab-" + name).classList.toggle("hidden", name !== btn.dataset.tab));
+  };
+});
+
+/* ---------- 新闻速读 ---------- */
+async function loadCategories() {
+  const cats = await api("/api/news/categories");
+  $("#category").innerHTML = cats.map((c) => `<option value="${c.id}">${c.name}</option>`).join("");
+}
+async function loadNews() {
+  const list = await api(`/api/news/list?categoryId=${$("#category").value}&pageSize=8`);
+  $("#newsMeta").textContent = `共 ${list.total} 条`;
+  $("#newsList").innerHTML = list.list.map((n) => `
+    <div class="news-item">
+      <div class="news-title">
+        <span>${n.title}</span>
+        <button class="ghost" data-summary="${n.id}">AI 速读</button>
+      </div>
+      <div class="badges"><span class="badge">浏览 ${n.views}</span><span class="badge">#${n.id}</span></div>
+      <div class="summary hidden" id="sum-${n.id}"></div>
+    </div>`).join("");
+  document.querySelectorAll("[data-summary]").forEach((btn) => (btn.onclick = () => summarize(btn)));
+}
+async function summarize(btn) {
+  const id = btn.dataset.summary;
+  const box = $("#sum-" + id);
+  btn.disabled = true; btn.textContent = "生成中…";
+  box.classList.remove("hidden"); box.textContent = "…";
+  try {
+    const d = await api("/api/ai/summary", { method: "POST", body: JSON.stringify({ newsId: Number(id) }) });
+    box.innerHTML = `
+      <div>${d.summary}</div>
+      <ul>${(d.keyPoints || []).map((p) => `<li>${p}</li>`).join("")}</ul>
+      <div class="badges">
+        ${(d.tags || []).map((t) => `<span class="badge">#${t}</span>`).join("")}
+        <span class="badge ${d.cached ? "hit" : ""}">${d.cached ? "缓存命中" : "新生成"} ${ms(d.latencyMs)}</span>
+        <span class="badge">¥${Number(d.costYuan || 0).toFixed(6)}</span>
+      </div>`;
+  } catch (e) { box.innerHTML = `<span class="err">${e.message}</span>`; }
+  btn.disabled = false; btn.textContent = "AI 速读";
+}
+$("#reloadNews").onclick = loadNews;
+$("#category").onchange = loadNews;
+
+/* ---------- 文档问答 ---------- */
+function renderCites(container, cites) {
+  container.innerHTML = (cites || []).map((c) => `
+    <div class="cite">
+      <b>[${c.index}]</b> ${c.title}
+      <span class="meta">· ${c.kind === "news" ? "新闻" : "文档"} · 相关度 ${c.score}</span>
+      ${c.url ? `· <a href="${c.url}" target="_blank" style="color:#93c5fd">原文</a>` : ""}
+      <div class="meta" style="margin-top:4px">${c.snippet || ""}</div>
+    </div>`).join("");
+}
+async function ask() {
+  const question = $("#question").value.trim();
+  if (!question) return;
+  $("#qaResult").classList.remove("hidden");
+  $("#qaAnswer").textContent = "思考中…"; $("#qaCites").innerHTML = ""; $("#qaMeta").textContent = "";
+  try {
+    const d = await api("/api/ai/qa", { method: "POST", body: JSON.stringify({ question, domain: $("#domain").value, topK: 3 }) });
+    $("#qaAnswer").textContent = d.answer;
+    $("#qaMeta").textContent = `${ms(d.latencyMs)} · ¥${Number(d.costYuan || 0).toFixed(6)}${d.refused ? " · 已拒答" : ""}`;
+    renderCites($("#qaCites"), d.citations);
+  } catch (e) { $("#qaAnswer").innerHTML = `<span class="err">${e.message}</span>`; }
+}
+$("#askBtn").onclick = ask;
+$("#question").addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
+
+$("#streamBtn").onclick = () => {
+  const question = $("#question").value.trim();
+  if (!question) return;
+  $("#qaResult").classList.remove("hidden");
+  $("#qaAnswer").textContent = ""; $("#qaCites").innerHTML = ""; $("#qaMeta").textContent = "流式接收中…";
+  const url = `/api/ai/qa/stream?question=${encodeURIComponent(question)}&topK=3&domain=${$("#domain").value}`;
+  const es = new EventSource(API_BASE + url);
+  es.addEventListener("citations", (ev) => renderCites($("#qaCites"), JSON.parse(ev.data)));
+  es.addEventListener("delta", (ev) => { $("#qaAnswer").textContent += JSON.parse(ev.data).text; });
+  es.addEventListener("done", () => { $("#qaMeta").textContent = "流式结束"; es.close(); });
+  es.onerror = () => { $("#qaMeta").textContent = "流式连接失败"; es.close(); };
+};
+
+/* ---------- 工单 ---------- */
+$("#ticketBtn").onclick = async () => {
+  const text = $("#ticketText").value.trim();
+  if (!text) return;
+  $("#ticketBtn").disabled = true; $("#ticketMeta").textContent = "分类 → 检索 → 起草…";
+  try {
+    const d = await api("/api/ai/ticket", { method: "POST", body: JSON.stringify({ text }) });
+    currentTicket = d.threadId;
+    $("#ticketResult").classList.remove("hidden");
+    $("#finalBox").classList.add("hidden");
+    $("#tCategory").textContent = d.category; $("#tPriority").textContent = d.priority;
+    $("#tPriority").className = "badge " + (d.priority || "").toLowerCase();
+    $("#tStatus").textContent = `状态：${d.status}` + (d.attempts ? ` · 第 ${d.attempts} 稿` : "");
+    $("#tDraft").textContent = d.draft || "";
+    $("#tCites").innerHTML = (d.citations || []).map((c) => `<div class="cite">${c.title} <span class="meta">· ${c.score}</span></div>`).join("");
+  } catch (e) { $("#ticketMeta").innerHTML = `<span class="err">${e.message}</span>`; }
+  $("#ticketBtn").disabled = false; $("#ticketMeta").textContent = "";
+};
+
+async function decide(decision) {
+  if (!currentTicket) return;
+  try {
+    const d = await api("/api/ai/ticket/decision", { method: "POST", body: JSON.stringify({ threadId: currentTicket, decision, feedback: $("#feedback").value }) });
+    $("#tStatus").textContent = `状态：${d.status}`;
+    if (d.final !== undefined) {
+      $("#finalBox").classList.remove("hidden");
+      $("#finalText").textContent = d.final || "（已驳回，转人工处理）";
+    }
+    if (d.draft && decision === "revise") $("#tDraft").textContent = d.draft;
+  } catch (e) { $("#ticketMeta").innerHTML = `<span class="err">${e.message}</span>`; }
+}
+$("#approveBtn").onclick = () => decide("approve");
+$("#reviseBtn").onclick = () => decide("revise");
+$("#rejectBtn").onclick = () => decide("reject");
+
+// 初始化
+loadCategories().then(loadNews).catch((e) => { $("#newsList").innerHTML = `<span class="err">${e.message}</span>`; });
+</script>
+</body>
+</html>
+
