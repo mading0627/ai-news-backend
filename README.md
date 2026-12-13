@@ -109,16 +109,11 @@ scripts/       check_key / db_check / index_docs / reindex / test_qa / test_tick
 start.bat      一键启动（自动打开演示页）
 ```
 
-## 二次开发说明
+## 开发说明
 
 本仓库是独立副本，新增部分集中在 `ai/`、`routers/ai.py`、`schemas/ai.py`、`docs/`、`web/`、`scripts/`；
 原业务接口（`/api/news/*`、`/api/users/*` 等）保持原样。
 
-## 关于原始项目
-
-- 新闻 / 用户 / 收藏 / 历史等基础接口来自开源头条类后端项目，本仓库在其之上新增 AI 能力层
-- 原始项目地址：`<待补充>`（如有，请填在此处，以符合原项目的开源许可要求）
-- AI 层、演示页、评测与验收脚本、部署脚本为本仓库新增内容
 
 ## 许可
 
